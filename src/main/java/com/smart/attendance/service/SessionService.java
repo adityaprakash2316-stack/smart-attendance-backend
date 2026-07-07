@@ -1,6 +1,7 @@
 package com.smart.attendance.service;
 
 import com.smart.attendance.model.Session;
+import com.smart.attendance.repository.LocationHeartbeatRepository;
 import com.smart.attendance.repository.SessionRepository;
 import com.smart.attendance.repository.StudentRepository;
 import org.slf4j.Logger;
@@ -20,19 +21,22 @@ public class SessionService {
 
     private static final Logger log = LoggerFactory.getLogger(SessionService.class);
 
-    private final SessionRepository    sessionRepo;
-    private final StudentRepository    studentRepo;
-    private final SimpMessagingTemplate messagingTemplate;
-    private final EmailService          emailService;
+    private final SessionRepository           sessionRepo;
+    private final StudentRepository           studentRepo;
+    private final SimpMessagingTemplate       messagingTemplate;
+    private final EmailService                emailService;
+    private final LocationHeartbeatRepository heartbeatRepo;
 
     public SessionService(SessionRepository sessionRepo,
                           StudentRepository studentRepo,
                           SimpMessagingTemplate messagingTemplate,
-                          EmailService emailService) {
-        this.sessionRepo        = sessionRepo;
-        this.studentRepo        = studentRepo;
-        this.messagingTemplate  = messagingTemplate;
-        this.emailService       = emailService;
+                          EmailService emailService,
+                          LocationHeartbeatRepository heartbeatRepo) {
+        this.sessionRepo       = sessionRepo;
+        this.studentRepo       = studentRepo;
+        this.messagingTemplate = messagingTemplate;
+        this.emailService      = emailService;
+        this.heartbeatRepo     = heartbeatRepo;
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -130,6 +134,9 @@ public class SessionService {
 
         log.info("WebSocket: SESSION_ENDED broadcast — session={}, duration={}",
                 saved.getId(), saved.getSessionDuration());
+
+        // Clean up GPS heartbeats when session ends
+        heartbeatRepo.deleteBySessionId(sessionId);
 
         // Async summary email — does not block the HTTP response
         String teacherEmail = resolveTeacherEmail(saved.getTeacherId());

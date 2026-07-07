@@ -37,6 +37,7 @@ public class StudentService {
             throw new IllegalArgumentException("Student code already in use");
         }
         student.setPassword(passwordEncoder.encode(student.getPassword()));
+        student.setPasswordChanged(false);
         if (student.getRole() == null) student.setRole("STUDENT");
         if (student.getBatch() != null)
             student.setBatch(student.getBatch().toUpperCase().trim());
@@ -54,16 +55,17 @@ public class StudentService {
         String token = jwtUtil.generateToken(email, "STUDENT");
 
         Map<String, Object> response = new HashMap<>();
-        response.put("token", token);
-        response.put("id", student.getId());
-        response.put("name", student.getName());
-        response.put("email", student.getEmail());
-        response.put("batch", student.getBatch());
-        response.put("semester", student.getSemester());
-        response.put("studentCode", student.getStudentCode());
-        response.put("department", student.getDepartment());
-        response.put("role", student.getRole());
-        response.put("faceRegistered", Boolean.TRUE.equals(student.getFaceRegistered()));
+        response.put("token",           token);
+        response.put("id",              student.getId());
+        response.put("name",            student.getName());
+        response.put("email",           student.getEmail());
+        response.put("batch",           student.getBatch());
+        response.put("semester",        student.getSemester());
+        response.put("studentCode",     student.getStudentCode());
+        response.put("department",      student.getDepartment());
+        response.put("role",            student.getRole());
+        response.put("faceRegistered",  Boolean.TRUE.equals(student.getFaceRegistered()));
+        response.put("passwordChanged", Boolean.TRUE.equals(student.getPasswordChanged()));
         return response;
     }
 
@@ -81,6 +83,10 @@ public class StudentService {
         return studentRepository.findByEmail(email);
     }
 
+    public boolean existsByEmail(String email) {
+        return studentRepository.existsByEmail(email);
+    }
+
     @Transactional
     public Student save(Student student) {
         return studentRepository.save(student);
@@ -93,6 +99,58 @@ public class StudentService {
 
     public boolean existsByCode(String code) {
         return studentRepository.existsByStudentCode(code);
+    }
+
+    // ── Reset password (admin action) ─────────────────────────────────────────
+    // Sets password back to the student's code and forces re-change on next login.
+
+    @Transactional
+    public void resetPasswordToDefault(Long studentId) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+        student.setPassword(passwordEncoder.encode(student.getStudentCode()));
+        student.setPasswordChanged(false);
+        studentRepository.save(student);
+    }
+
+    // ── Change password (with current-password verification) ──────────────────
+    // Used by the Profile panel — verifies the current password before allowing
+    // the change, then marks passwordChanged = true so the banner clears.
+
+    @Transactional
+    public void changePassword(Long studentId, String currentPassword, String newPassword) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+
+        if (!passwordEncoder.matches(currentPassword, student.getPassword())) {
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+
+        student.setPassword(passwordEncoder.encode(newPassword));
+        student.setPasswordChanged(true);
+        studentRepository.save(student);
+    }
+
+    // ── Change password (no verification — force-change screen) ───────────────
+    // Used when the admin resets a password and the student is forced to change
+    // it on first login, before the current password is known to them.
+    // ✅ GUARD: Only allowed once — if passwordChanged is already true, block it.
+    //    After this succeeds, the student must use the Profile panel to change again.
+
+    @Transactional
+    public void changePasswordForced(Long studentId, String newPassword) {
+        Student student = studentRepository.findById(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
+
+        // ✅ Block if already changed once via force-change screen
+        if (Boolean.TRUE.equals(student.getPasswordChanged())) {
+            throw new IllegalStateException(
+                "Password has already been set. Use profile settings to change it.");
+        }
+
+        student.setPassword(passwordEncoder.encode(newPassword));
+        student.setPasswordChanged(true);
+        studentRepository.save(student);
     }
 
     // ── Device Binding ─────────────────────────────────────────────────────────
@@ -111,10 +169,6 @@ public class StudentService {
 
     // ── Face Registration ──────────────────────────────────────────────────────
 
-    /**
-     * Saves a face embedding (JSON array of 128 floats) for a student.
-     * Called from POST /students/{id}/register-face
-     */
     @Transactional
     public Student registerFace(Long studentId, String faceEmbedding) {
         Student student = studentRepository.findById(studentId)
@@ -135,11 +189,6 @@ public class StudentService {
 
     // ── Face Verification ──────────────────────────────────────────────────────
 
-    /**
-     * Compares the live face embedding against the stored one using Euclidean distance.
-     * Threshold of 0.5 is the standard face-api.js recommendation.
-     * Called from POST /students/{id}/verify-face
-     */
     public boolean verifyFace(Long studentId, String currentEmbeddingJson) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
@@ -151,10 +200,6 @@ public class StudentService {
         return compareFaceEmbeddings(student.getFaceEmbedding(), currentEmbeddingJson, 0.5);
     }
 
-    /**
-     * Euclidean distance comparison between two face embedding JSON strings.
-     * Returns true if distance < threshold (faces match).
-     */
     private boolean compareFaceEmbeddings(String storedJson, String currentJson, double threshold) {
         try {
             double[] stored  = parseEmbedding(storedJson);
@@ -175,7 +220,6 @@ public class StudentService {
         }
     }
 
-    /** Parses a JSON array string like "[0.1, 0.2, ...]" into double[] */
     private double[] parseEmbedding(String json) {
         String trimmed = json.trim().replaceAll("[\\[\\]]", "");
         String[] parts = trimmed.split(",");

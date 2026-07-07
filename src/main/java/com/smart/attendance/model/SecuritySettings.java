@@ -13,17 +13,21 @@ public class SecuritySettings {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // ←←← ADD THIS FIELD
     @Column(nullable = false)
-    private int totalWifiPeersNeeded = 3;       // min WiFi peers student must see
+    private int minTrustScore = 60;
 
     @Column(nullable = false)
-    private int meshPeerCountNeeded = 2;        // min mesh/BT peers required
+    private int totalWifiPeersNeeded = 3;
 
     @Column(nullable = false)
-    private int totalHearTimeNeeded = 10;       // seconds student must "hear" beacon
+    private int meshPeerCountNeeded = 2;
 
     @Column(nullable = false)
-    private String updatedBy = "system";        // email of last editor
+    private int totalHearTimeNeeded = 10;
+
+    @Column(nullable = false)
+    private String updatedBy = "system";
 
     @Column(nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();

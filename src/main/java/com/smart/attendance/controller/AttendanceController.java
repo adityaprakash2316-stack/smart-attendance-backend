@@ -4,6 +4,7 @@ import com.smart.attendance.dto.SubjectAttendanceSummary;
 import com.smart.attendance.model.Attendance;
 import com.smart.attendance.service.AttendanceService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -62,6 +63,43 @@ public class AttendanceController {
     }
 
     // ══════════════════════════════════════════════════════════════════════
+    // WIFI PEERS
+    //
+    // Kept ABOVE /session/{sessionId} so Spring matches the more specific
+    // path first. If the generic mapping is evaluated first, Spring could
+    // swallow "wifi-peers" as a session ID and return 404/400.
+    //
+    // Called by useSignalCollection.ts → fetchWifiPeers():
+    //   GET /attendance/session/{sessionId}/wifi-peers?excludeStudentId=123
+    // ══════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/session/{sessionId}/wifi-peers")
+    public ResponseEntity<?> getSessionWifiPeers(
+            @PathVariable Long sessionId,
+            @RequestParam(required = false) Long excludeStudentId) {
+        try {
+            long peerCount = attendanceService.countActiveStudentsOnWifi(
+                sessionId, excludeStudentId
+            );
+            return ResponseEntity.ok(Map.of(
+                "sessionId", sessionId,
+                "peerCount", peerCount
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // LOOKUP BY SESSION — kept BELOW wifi-peers to avoid path conflict
+    // ══════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/session/{sessionId}")
+    public List<Attendance> getBySession(@PathVariable Long sessionId) {
+        return attendanceService.findBySessionId(sessionId);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
     // GENERIC CRUD
     // ══════════════════════════════════════════════════════════════════════
 
@@ -98,17 +136,12 @@ public class AttendanceController {
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // LOOKUP BY STUDENT / SESSION
+    // LOOKUP BY STUDENT
     // ══════════════════════════════════════════════════════════════════════
 
     @GetMapping("/student/{studentId}")
     public List<Attendance> getByStudent(@PathVariable Long studentId) {
         return attendanceService.findByStudentId(studentId);
-    }
-
-    @GetMapping("/session/{sessionId}")
-    public List<Attendance> getBySession(@PathVariable Long sessionId) {
-        return attendanceService.findBySessionId(sessionId);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -202,8 +235,6 @@ public class AttendanceController {
             long flaggedCount = all.stream()
                     .filter(a -> "FLAGGED".equalsIgnoreCase(a.getFinalStatus()))
                     .count();
-
-            // NEW: fraud summary
             long fraudFlagged = all.stream()
                     .filter(a -> Boolean.TRUE.equals(a.isFlaggedForFraud()))
                     .count();
@@ -227,7 +258,7 @@ public class AttendanceController {
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // FRAUD — GET /attendance/flagged  (NEW)
+    // FRAUD
     // ══════════════════════════════════════════════════════════════════════
 
     @GetMapping("/flagged")
@@ -240,7 +271,7 @@ public class AttendanceController {
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // PREDICTIONS — GET /attendance/predictions  (NEW)
+    // PREDICTIONS
     // ══════════════════════════════════════════════════════════════════════
 
     @GetMapping("/predictions")
@@ -271,6 +302,41 @@ public class AttendanceController {
         } catch (Exception e) {
             return ResponseEntity.status(500).build();
         }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // ADMIN — one-time DB repair utilities
+    //
+    // POST /attendance/admin/backfill-status
+    //   Assigns a correct finalStatus to any record where it is null, using
+    //   the live SecuritySettings threshold (same logic as checkIn).
+    //   Remove this endpoint once the bad caller is identified and fixed
+    //   and the database is confirmed clean.
+    // ══════════════════════════════════════════════════════════════════════
+
+    @PostMapping("/admin/backfill-status")
+    public ResponseEntity<?> backfillNullFinalStatus() {
+        try {
+            int fixed = attendanceService.backfillNullFinalStatus();
+            return ResponseEntity.ok(Map.of(
+                "fixed",   fixed,
+                "message", fixed == 0
+                    ? "No records needed backfilling."
+                    : fixed + " record(s) updated. Check server logs for per-record detail."
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // DUPLICATE GUARD
+    // ══════════════════════════════════════════════════════════════════════
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicate(DataIntegrityViolationException e) {
+        return ResponseEntity.status(409)
+                .body(Map.of("error", "Already checked in for this session."));
     }
 
     // ══════════════════════════════════════════════════════════════════════

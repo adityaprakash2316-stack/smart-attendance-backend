@@ -41,6 +41,11 @@ public class Student {
     @Column(name = "face_registered_at")
     private LocalDateTime faceRegisteredAt;
 
+    // ── Password Security ─────────────────────────────────────────────────────
+
+    @Column(name = "password_changed", nullable = false)
+    private Boolean passwordChanged = false;
+
     // ── Audit ─────────────────────────────────────────────────────────────────
 
     @Column(name = "created_at", updatable = false, nullable = false)
@@ -50,6 +55,7 @@ public class Student {
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
         if (this.faceRegistered == null) this.faceRegistered = false;
+        if (this.passwordChanged == null) this.passwordChanged = false;
     }
 
     // ── Getters & Setters ─────────────────────────────────────────────────────
@@ -92,6 +98,9 @@ public class Student {
 
     public LocalDateTime getFaceRegisteredAt() { return faceRegisteredAt; }
     public void setFaceRegisteredAt(LocalDateTime faceRegisteredAt) { this.faceRegisteredAt = faceRegisteredAt; }
+
+    public Boolean getPasswordChanged() { return passwordChanged; }
+    public void setPasswordChanged(Boolean passwordChanged) { this.passwordChanged = passwordChanged; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

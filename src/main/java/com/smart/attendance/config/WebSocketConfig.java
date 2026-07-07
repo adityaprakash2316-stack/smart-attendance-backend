@@ -6,6 +6,15 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
+/**
+ * STOMP WebSocket config — used by existing features (attendance, sessions, etc.)
+ *
+ * Endpoint : /ws  (with SockJS fallback)
+ * Broker   : /topic/**
+ * App prefix: /app
+ *
+ * Keep this exactly as it was — no changes needed here.
+ */
 @Configuration
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
@@ -20,6 +29,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns("*")
-                .withSockJS(); // ← was missing; frontend SockJS client needs this
+                .withSockJS();
     }
 }

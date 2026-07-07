@@ -122,4 +122,7 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     @Query("SELECT COUNT(a) FROM Attendance a WHERE a.sessionId = :sessionId AND a.ipMismatch = true")
     long countIpMismatches(@Param("sessionId") Long sessionId);
+
+    @Query("SELECT a.studentId FROM Attendance a WHERE a.sessionId = :sessionId")
+    List<Long> findStudentIdsBySessionId(@Param("sessionId") Long sessionId);
 }

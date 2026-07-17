@@ -41,16 +41,38 @@ public class JwtFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain) throws ServletException, IOException {
 
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header != null && header.startsWith("Bearer ")) {
-            String token = header.substring(7);
-            if (jwtUtils.validateToken(token)) {
-                String username = jwtUtils.extractUsername(token);
-                var auth = new UsernamePasswordAuthenticationToken(
-                        username, null, Collections.emptyList());
-                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(auth);
-            }
-        }
+
+System.out.println("===== JWT FILTER =====");
+System.out.println("Header: " + header);
+
+if (header != null && header.startsWith("Bearer ")) {
+
+    String token = header.substring(7);
+    System.out.println("Token: " + token);
+
+    boolean valid = jwtUtils.validateToken(token);
+    System.out.println("Token Valid: " + valid);
+
+    if (valid) {
+
+        String username = jwtUtils.extractUsername(token);
+        System.out.println("Username: " + username);
+
+        var auth = new UsernamePasswordAuthenticationToken(
+                username,
+                null,
+                Collections.emptyList()
+        );
+
+        auth.setDetails(
+                new WebAuthenticationDetailsSource().buildDetails(request)
+        );
+
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        System.out.println("Authentication Set Successfully");
+    }
+}
         filterChain.doFilter(request, response);
     }
 }

@@ -21,78 +21,91 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtFilter jwtFilter) throws Exception {
+
         http
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // ── WebSocket endpoints ────────────────────────────────────
-                .requestMatchers("/ws/**").permitAll()
-                .requestMatchers("/ws/verification").permitAll()
+                .authorizeHttpRequests(auth -> auth
 
-                // ── Verification REST endpoints ────────────────────────────
-                .requestMatchers("/api/verification/**").permitAll()
+                        // Home endpoint
+                        .requestMatchers("/").permitAll()
 
-                // ── Auth endpoints ─────────────────────────────────────────
-                .requestMatchers("/api/auth/**").permitAll()
+                        // WebSocket
+                        .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/ws/verification").permitAll()
 
-                // ── Admin (login + register) ───────────────────────────────
-                .requestMatchers("/admin/**").permitAll()
+                        // Verification APIs
+                        .requestMatchers("/api/verification/**").permitAll()
 
-                // ── Teacher auth ───────────────────────────────────────────
-                .requestMatchers("/teachers/login").permitAll()
-                .requestMatchers("/teachers/register").permitAll()
+                        // Authentication APIs
+                        .requestMatchers("/api/auth/**").permitAll()
 
-                // ── Student auth ───────────────────────────────────────────
-                .requestMatchers("/students/login").permitAll()
-                .requestMatchers("/students/register").permitAll()
+                        // Admin
+                        .requestMatchers("/admin/**").permitAll()
 
-                // ── Everything else requires JWT ───────────────────────────
-                .anyRequest().authenticated()
-            )
-            .headers(h -> h.frameOptions(fo -> fo.sameOrigin()))
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+                        // Teacher
+                        .requestMatchers("/teachers/login").permitAll()
+                        .requestMatchers("/teachers/register").permitAll()
+
+                        // Student
+                        .requestMatchers("/students/login").permitAll()
+                        .requestMatchers("/students/register").permitAll()
+
+                        // Everything else requires authentication
+                        .anyRequest().authenticated()
+                )
+
+                .headers(headers ->
+                        headers.frameOptions(frame -> frame.sameOrigin()))
+
+                .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration config = new CorsConfiguration();
 
-        // ── Origins ────────────────────────────────────────────────────────
-        // Lock down to specific origins in production
-        config.setAllowedOriginPatterns(List.of("*"));
+        CorsConfiguration configuration = new CorsConfiguration();
 
-        // ── Methods ────────────────────────────────────────────────────────
-        config.setAllowedMethods(List.of(
-            "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
+        configuration.setAllowedOriginPatterns(List.of("*"));
+
+        configuration.setAllowedMethods(List.of(
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "OPTIONS"
         ));
 
-        // ── Headers ────────────────────────────────────────────────────────
-        config.setAllowedHeaders(List.of(
-            "Authorization",
-            "Content-Type",
-            "X-Requested-With",
-            "ngrok-skip-browser-warning",   // ngrok tunnel support
-            // WebSocket handshake headers
-            "Upgrade",
-            "Connection",
-            "Sec-WebSocket-Key",
-            "Sec-WebSocket-Version",
-            "Sec-WebSocket-Extensions"
+        configuration.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "X-Requested-With",
+                "ngrok-skip-browser-warning",
+                "Upgrade",
+                "Connection",
+                "Sec-WebSocket-Key",
+                "Sec-WebSocket-Version",
+                "Sec-WebSocket-Extensions"
         ));
 
-        config.setAllowCredentials(false);
-
-        config.setExposedHeaders(List.of(
-            "Authorization",
-            "Content-Disposition"
+        configuration.setExposedHeaders(List.of(
+                "Authorization",
+                "Content-Disposition"
         ));
 
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
+        configuration.setAllowCredentials(false);
+
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+
+        source.registerCorsConfiguration("/**", configuration);
+
         return source;
     }
 
@@ -100,4 +113,5 @@ public class SecurityConfig {
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
+
 }
